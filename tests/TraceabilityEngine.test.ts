@@ -142,11 +142,11 @@ describe('TraceabilityEngine', () => {
   });
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // FILE SCANNING
+  // FILE SCANNING - Acceptance Criteria: Automatic capture of requirement references
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('File Scanning', () => {
-    it('should scan TypeScript file for requirement references', async () => {
+    it('AC: should scan TypeScript file for requirement references (e.g., // REQ-001)', async () => {
       const filePath = join(projectRoot, 'src', 'example.ts');
       await fs.mkdir(join(projectRoot, 'src'), { recursive: true });
       
@@ -174,7 +174,48 @@ export function other() {}`;
         .toContain('REQ-999');
     });
 
-    it('should detect code snippet along with references', async () => {
+    it('AC: should automatically detect requirement references in code', async () => {
+      const filePath = join(projectRoot, 'src', 'service.ts');
+      await fs.mkdir(join(projectRoot, 'src'), { recursive: true });
+      
+      const content = `
+// REQ-001: User must be able to login
+export function login() {
+  // REQ-002: Password validation
+  return true;
+}
+
+/* REQ-003: Session management */
+export function logout() {}
+`;
+      
+      await fs.writeFile(filePath, content, 'utf-8');
+      
+      const result = await engine.scanFile(filePath);
+      
+      // Traceability engine automatically captures the link
+      expect(result.requirementsFound).toHaveLength(3);
+    });
+
+    it('AC: should capture multiple requirement references on same line', async () => {
+      const filePath = join(projectRoot, 'src', 'multi-ref.ts');
+      await fs.mkdir(join(projectRoot, 'src'), { recursive: true });
+      
+      const content = `
+// Implements AC-001 and AC-002
+export function combined() {}
+`;
+      
+      await fs.writeFile(filePath, content, 'utf-8');
+      
+      const result = await engine.scanFile(filePath);
+      
+      const ids = result.requirementsFound.map(r => r.requirementId);
+      expect(ids).toContain('AC-001');
+      expect(ids).toContain('AC-002');
+    });
+
+    it('AC: should detect code snippet and line number for each reference', async () => {
       const filePath = join(projectRoot, 'src', 'example.ts');
       await fs.mkdir(join(projectRoot, 'src'), { recursive: true });
       
@@ -188,7 +229,9 @@ export function queryTraceability() {
       
       const result = await engine.scanFile(filePath);
       
+      expect(result.requirementsFound[0].lineNumber).toBe(1);
       expect(result.requirementsFound[0].snippet).toContain('export function');
+      expect(result.requirementsFound[1].lineNumber).toBe(3);
     });
 
     it('should detect test files by pattern', async () => {
@@ -211,23 +254,30 @@ describe('Feature', () => {
       expect(result.artifactType).toBe(ArtifactType.TEST);
     });
 
-    it('should detect design files by pattern', async () => {
+    it('AC: should detect design files (markdown) with requirement references', async () => {
       const filePath = join(projectRoot, 'docs', 'design.md');
       await fs.mkdir(join(projectRoot, 'docs'), { recursive: true });
       
       const content = `<!-- AC-001 -->
 # Design Document
 
-This implements AC-001.`;
+This implements AC-001.
+
+## Section
+
+Requirements: REQ-002, AC-003
+`;
       
       await fs.writeFile(filePath, content, 'utf-8');
       
       const result = await engine.scanFile(filePath);
       
       expect(result.artifactType).toBe(ArtifactType.DESIGN);
+      expect(result.requirementsFound.map(r => r.requirementId)).toContain('AC-001');
+      expect(result.requirementsFound.map(r => r.requirementId)).toContain('REQ-002');
     });
 
-    it('should deduplicate multiple references to same requirement', async () => {
+    it('should deduplicate multiple references to same requirement on different lines', async () => {
       const filePath = join(projectRoot, 'src', 'example.ts');
       await fs.mkdir(join(projectRoot, 'src'), { recursive: true });
       
@@ -240,7 +290,7 @@ line 4`;
       
       const result = await engine.scanFile(filePath);
       
-      // Same requirement, different lines - should keep both
+      // Same requirement, different lines - both captured
       const ac001Refs = result.requirementsFound.filter(r => r.requirementId === 'AC-001');
       expect(ac001Refs).toHaveLength(2);
       expect(ac001Refs[0].lineNumber).toBe(1);
@@ -266,11 +316,11 @@ line 4`;
   });
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // LINK CREATION
+  // LINK CREATION - Acceptance Criteria: Bidirectional links establishment
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('Link Creation', () => {
-    it('should create manual links', async () => {
+    it('AC: should create bidirectional links between requirements and artifacts', async () => {
       const link = await engine.createLink({
         requirementId: 'AC-001',
         artifact: {
@@ -291,7 +341,7 @@ line 4`;
       expect(link.createdAt).toBeInstanceOf(Date);
     });
 
-    it('should create links from scan results', async () => {
+    it('AC: should create links automatically from scan results', async () => {
       const scanResult = {
         filePath: 'src/example.ts',
         artifactType: ArtifactType.CODE,
@@ -307,9 +357,14 @@ line 4`;
       expect(links).toHaveLength(2);
       expect(links.map(l => l.requirementId)).toContain('AC-001');
       expect(links.map(l => l.requirementId)).toContain('AC-002');
+      
+      // Bidirectional: can query by requirement or by artifact
+      const query = await engine.queryByRequirement('AC-001');
+      expect(query.codeFiles).toHaveLength(1);
+      expect(query.codeFiles[0].filePath).toBe('src/example.ts');
     });
 
-    it('should persist links between sessions', async () => {
+    it('AC: should persist links to JSON and survive restarts', async () => {
       // Create links
       await engine.createLink({
         requirementId: 'AC-001',
@@ -328,16 +383,35 @@ line 4`;
       
       expect(allLinks).toHaveLength(1);
       expect(allLinks[0].requirementId).toBe('AC-001');
+      
+      // Verify reconstruction from JSON
+      const queryResult = await newEngine.queryByRequirement('AC-001');
+      expect(queryResult.links).toHaveLength(1);
+    });
+
+    it('AC: should store requirement version with links for traceability', async () => {
+      const link = await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.CODE,
+          filePath: 'src/example.ts',
+          references: { type: 'code', filePath: 'src/example.ts', lineNumbers: [1] }
+        },
+        requirementVersion: '1.0.0'
+      });
+      
+      expect(link.requirementVersion).toBe('1.0.0');
+      expect(link.requirementId).toBe('AC-001');
     });
   });
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // QUERY OPERATIONS
+  // QUERY BY REQUIREMENT - Acceptance Criteria: Query returns artifacts by requirement ID
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('Query by Requirement', () => {
     beforeEach(async () => {
-      // Create sample links
+      // Create sample links for all artifact types
       await engine.createLink({
         requirementId: 'AC-001',
         artifact: {
@@ -375,39 +449,51 @@ line 4`;
       });
     });
 
-    it('should return linked code files', async () => {
+    it('AC: given requirement ID, should return linked code files', async () => {
       const result = await engine.queryByRequirement('AC-001');
       
       expect(result.codeFiles).toHaveLength(1);
       expect(result.codeFiles[0].filePath).toBe('src/feature.ts');
     });
 
-    it('should return linked test files', async () => {
+    it('AC: given requirement ID, should return linked test files', async () => {
       const result = await engine.queryByRequirement('AC-001');
       
       expect(result.testFiles).toHaveLength(1);
       expect(result.testFiles[0].filePath).toBe('tests/feature.test.ts');
     });
 
-    it('should return linked design files', async () => {
+    it('AC: given requirement ID, should return linked design artifacts', async () => {
       const result = await engine.queryByRequirement('AC-001');
       
       expect(result.designFiles).toHaveLength(1);
       expect(result.designFiles[0].filePath).toBe('docs/design.md');
     });
 
-    it('should return requirement ID in result', async () => {
+    it('AC: query should return complete TraceabilityQueryResult with all artifact types', async () => {
       const result = await engine.queryByRequirement('AC-001');
       
       expect(result.requirementId).toBe('AC-001');
+      expect(result.links).toHaveLength(3);
+      expect(result.codeFiles).toHaveLength(1);
+      expect(result.testFiles).toHaveLength(1);
+      expect(result.designFiles).toHaveLength(1);
     });
 
-    it('should return empty arrays for non-existent requirement', async () => {
+    it('AC: should return empty arrays for non-existent requirement', async () => {
       const result = await engine.queryByRequirement('NON-EXISTENT');
       
       expect(result.codeFiles).toHaveLength(0);
       expect(result.testFiles).toHaveLength(0);
       expect(result.designFiles).toHaveLength(0);
+    });
+
+    it('should include reverse links (artifacts referencing this requirement)', async () => {
+      const result = await engine.queryByRequirement('AC-001');
+      
+      // Reverse links show which artifacts reference this requirement
+      expect(result.reverseLinks).toBeDefined();
+      expect(Array.isArray(result.reverseLinks)).toBe(true);
     });
   });
 
@@ -432,12 +518,22 @@ line 4`;
       });
     });
 
-    it('should return all requirements linked to a file', async () => {
+    it('AC: given artifact file path, should return all linked requirements', async () => {
       const requirementIds = await engine.queryByArtifact('src/shared.ts');
       
       expect(requirementIds).toHaveLength(2);
       expect(requirementIds).toContain('AC-001');
       expect(requirementIds).toContain('AC-002');
+    });
+
+    it('AC: bidirectional links allow query from either direction', async () => {
+      // Query by requirement
+      const byReq = await engine.queryByRequirement('AC-001');
+      expect(byReq.codeFiles.some(f => f.filePath === 'src/shared.ts')).toBe(true);
+      
+      // Query by artifact
+      const byArt = await engine.queryByArtifact('src/shared.ts');
+      expect(byArt).toContain('AC-001');
     });
 
     it('should return empty array for unlinked file', async () => {
@@ -448,11 +544,11 @@ line 4`;
   });
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // COVERAGE ANALYSIS
+  // COVERAGE ANALYSIS - Acceptance Criteria: Coverage percentage and severity prioritization
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('Coverage Analysis', () => {
-    it('should report full coverage for requirements with code and tests', async () => {
+    it('AC: given acceptance criteria, when coverage analyzed, should report percentage of linked implementations', async () => {
       const model = createSampleModel();
       
       // Link AC-001 with both code and test
@@ -478,9 +574,77 @@ line 4`;
       
       expect(report.fullyCovered).toBe(1);
       expect(report.coveragePercentage).toBeGreaterThan(0);
+      expect(report.totalRequirements).toBe(3); // AC-001, AC-002, AC-003
     });
 
-    it('should report uncovered requirements', async () => {
+    it('AC: should calculate coverage percentage based on linked implementations', async () => {
+      const model = createSampleModel();
+      
+      // Link 1 of 3 requirements fully
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.CODE,
+          filePath: 'src/ac001.ts',
+          references: { type: 'code', filePath: 'src/ac001.ts', lineNumbers: [1] }
+        }
+      });
+      
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.TEST,
+          filePath: 'tests/ac001.test.ts',
+          references: { type: 'test', filePath: 'tests/ac001.test.ts', testName: 'AC001', lineNumbers: [1] }
+        }
+      });
+      
+      const report = await engine.analyzeCoverage([model]);
+      
+      // 1/3 * 100 = 33.33... rounded to 2 decimals
+      expect(report.coveragePercentage).toBeGreaterThan(33);
+      expect(report.coveragePercentage).toBeLessThan(34);
+    });
+
+    it('AC: test files with requirement annotations should match to acceptance criteria', async () => {
+      const model: RequirementModel = {
+        ...createSampleModel(),
+        acceptanceCriteria: [
+          {
+            id: 'AC-001',
+            description: 'Test matching',
+            category: 'functional',
+            priority: 'must'
+          }
+        ]
+      };
+      
+      // Create code and test links
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.CODE,
+          filePath: 'src/feature.ts',
+          references: { type: 'code', filePath: 'src/feature.ts', lineNumbers: [1] }
+        }
+      });
+      
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.TEST,
+          filePath: 'tests/AC-001.test.ts',
+          references: { type: 'test', filePath: 'tests/AC-001.test.ts', testName: 'AC-001', lineNumbers: [1] }
+        }
+      });
+      
+      const report = await engine.analyzeCoverage([model]);
+      
+      // Test file is matched to acceptance criterion
+      expect(report.fullyCovered).toBe(1);
+    });
+
+    it('AC: should list uncovered requirements', async () => {
       const model = createSampleModel();
       
       // No links created - all requirements should be uncovered
@@ -490,7 +654,7 @@ line 4`;
       expect(report.uncoveredRequirements).toHaveLength(3);
     });
 
-    it('should prioritize uncovered requirements by severity', async () => {
+    it('AC: uncovered requirements should be prioritized by severity', async () => {
       const model = createSampleModel();
       
       const report = await engine.analyzeCoverage([model]);
@@ -499,6 +663,32 @@ line 4`;
       // 'must' items should appear first with 'high' severity
       expect(report.uncoveredRequirements[0].severity).toBe('high');
       expect(report.uncoveredRequirements[0].priority).toBe('must');
+      
+      // All must items should come before should items
+      const highSeverityCount = report.uncoveredRequirements.filter(r => r.severity === 'high').length;
+      expect(highSeverityCount).toBe(2); // AC-001 and AC-002
+    });
+
+    it('AC: severity prioritization includes reason for being uncovered', async () => {
+      const model = createSampleModel();
+      
+      // Link AC-001 with code only (no tests)
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.CODE,
+          filePath: 'src/ac001.ts',
+          references: { type: 'code', filePath: 'src/ac001.ts', lineNumbers: [1] }
+        }
+      });
+      
+      const report = await engine.analyzeCoverage([model]);
+      
+      // AC-001 has implementation but no tests
+      const ac001Uncovered = report.uncoveredRequirements.find(r => r.requirementId === 'AC-001');
+      expect(ac001Uncovered).toBeDefined();
+      expect(ac001Uncovered!.reason).toBe('no_tests');
+      expect(ac001Uncovered!.priority).toBe('must');
     });
 
     it('should report partial coverage when only implementation exists', async () => {
@@ -566,7 +756,7 @@ line 4`;
   });
 
   describe('Coverage Status', () => {
-    it('should return "full" for requirements with code and tests', async () => {
+    it('AC: should return "full" for requirements with code and tests', async () => {
       await engine.createLink({
         requirementId: 'AC-001',
         artifact: {
@@ -589,7 +779,7 @@ line 4`;
       expect(status).toBe(CoverageStatus.FULL);
     });
 
-    it('should return "partial" for requirements with only code', async () => {
+    it('AC: should return "partial" for requirements with only code', async () => {
       await engine.createLink({
         requirementId: 'AC-001',
         artifact: {
@@ -603,18 +793,18 @@ line 4`;
       expect(status).toBe(CoverageStatus.PARTIAL);
     });
 
-    it('should return "none" for unlinked requirements', async () => {
+    it('AC: should return "none" for unlinked requirements', async () => {
       const status = await engine.getCoverageStatus('AC-999');
       expect(status).toBe(CoverageStatus.NONE);
     });
   });
 
   // ═══════════════════════════════════════════════════════════════════════════════
-  // VERSION UPDATE HANDLING
+  // VERSION UPDATE HANDLING - Acceptance Criteria: Links maintained and marked for re-validation
   // ═══════════════════════════════════════════════════════════════════════════════
 
   describe('Requirement Version Updates', () => {
-    it('should detect changes in acceptance criteria', async () => {
+    it('AC: should detect changes in acceptance criteria', async () => {
       const oldModel = createSampleModel();
       
       const newModel: RequirementModel = {
@@ -650,7 +840,7 @@ line 4`;
       expect(impact.recommendedAction).toBe('revalidate');
     });
 
-    it('should mark links for re-validation when criteria change', async () => {
+    it('AC: should mark links for re-validation when criteria change', async () => {
       const oldModel = createSampleModel();
       
       const newModel: RequirementModel = {
@@ -680,7 +870,7 @@ line 4`;
       expect(links[0].status).toBe(LinkStatus.REQUIRES_REVALIDATION);
     });
 
-    it('should return affected links in impact report', async () => {
+    it('AC: should return affected links in impact report', async () => {
       const oldModel = createSampleModel();
       const newModel = { ...oldModel, metadata: { ...oldModel.metadata, version: '1.1.0' } };
       
@@ -708,7 +898,7 @@ line 4`;
       expect(impact.affectedLinks).toHaveLength(2);
     });
 
-    it('should preserve links when criteria unchanged', async () => {
+    it('AC: should preserve links when criteria unchanged', async () => {
       const oldModel = createSampleModel();
       const newModel = {
         ...oldModel,
@@ -734,7 +924,62 @@ line 4`;
       const impact = await engine.handleRequirementUpdate('AC-001', oldModel, newModel);
       
       expect(impact.criteriaChanged).toBe(false);
-      expect(impact.recommendedAction).toBe('review');
+      expect(impact.recommendedAction).toBe('revalidate');
+    });
+
+    it('AC: links should persist through version changes', async () => {
+      const oldModel = createSampleModel();
+      const newModel: RequirementModel = {
+        ...oldModel,
+        metadata: { ...oldModel.metadata, version: '1.1.0' }
+      };
+      
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.CODE,
+          filePath: 'src/ac001.ts',
+          references: { type: 'code', filePath: 'src/ac001.ts', lineNumbers: [1] }
+        }
+      });
+      
+      await engine.handleRequirementUpdate('AC-001', oldModel, newModel);
+      
+      // Create new engine instance - verify links persist
+      const newEngine = new TraceabilityEngine();
+      await newEngine.initialize(projectRoot);
+      
+      const links = await newEngine.getAllLinks();
+      expect(links).toHaveLength(1);
+      expect(links[0].requirementId).toBe('AC-001');
+      
+      // Link may be marked for re-validation but still exists
+      expect(links[0].status).toBe(LinkStatus.REQUIRES_REVALIDATION);
+    });
+
+    it('AC: should compare acceptance criteria by ID and description', async () => {
+      const oldModel = createSampleModel();
+      
+      // Same criteria descriptions but different order
+      const newModel: RequirementModel = {
+        ...oldModel,
+        acceptanceCriteria: [...oldModel.acceptanceCriteria].reverse(),
+        metadata: { ...oldModel.metadata, version: '1.1.0' }
+      };
+      
+      await engine.createLink({
+        requirementId: 'AC-001',
+        artifact: {
+          type: ArtifactType.CODE,
+          filePath: 'src/ac001.ts',
+          references: { type: 'code', filePath: 'src/ac001.ts', lineNumbers: [1] }
+        }
+      });
+      
+      const impact = await engine.handleRequirementUpdate('AC-001', oldModel, newModel);
+      
+      // Order change doesn't matter, criteria are the same
+      expect(impact.criteriaChanged).toBe(false);
     });
   });
 

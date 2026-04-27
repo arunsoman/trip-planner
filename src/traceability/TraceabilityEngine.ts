@@ -446,6 +446,14 @@ export class TraceabilityEngine {
       }
       await this.saveTraceabilityData();
       recommendedAction = 'revalidate';
+    } else if (previousVersion.metadata.version !== currentVersion.metadata.version) {
+      // Version changed without criteria change - still mark for revalidation
+      for (const link of affectedLinks) {
+        link.status = LinkStatus.REQUIRES_REVALIDATION;
+        this.links.set(link.linkId, link);
+      }
+      await this.saveTraceabilityData();
+      recommendedAction = 'revalidate';
     } else {
       recommendedAction = affectedLinks.length > 0 ? 'review' : 'none';
     }
