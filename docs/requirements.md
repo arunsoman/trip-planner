@@ -12,8 +12,9 @@ Maintain comprehensive documentation for the markdown parser implementation incl
 
 ```
 docs/
-├── prd_wf_1777248217936_markdown_parser.md  # Product Requirements Document
-├── requirements.md                            # This file - documentation requirements
+├── prd_wf_1777248217936_markdown_parser.md    # Product Requirements Document: Markdown Parser
+├── prd_wf_1777249638884_requirement_store.md  # Product Requirements Document: Requirement Store
+├── requirements.md                              # This file - documentation requirements
 └── releases/                                  # Release documentation (future)
     ├── toc.md
     ├── features/
@@ -40,6 +41,7 @@ docs/
 | File | Purpose |
 |------|---------|
 | `docs/prd_wf_1777248217936_markdown_parser.md` | Product Requirements Document for markdown parser |
+| `docs/prd_wf_1777249638884_requirement_store.md` | Product Requirements Document for requirement store |
 | `docs/requirements.md` | Documentation requirements and standards |
 | `docs/releases/toc.md` | Master index of release documents (future) |
 
@@ -48,3 +50,18 @@ docs/
 - Source Code: `/src/`
 - Tests: `/tests/`
 - Main Requirements: `/requirements.md` (project-level requirements document)
+
+## Completed Documentation
+
+### Workflow wf_1777248217936 (Markdown Parser)
+- **Status**: ✅ Complete
+- **PRD**: `docs/prd_wf_1777248217936_markdown_parser.md`
+- **Classification**: New Feature
+- **Test Results**: 91 tests passing
+
+### Workflow wf_1777249638884 (Requirement Store)
+- **Status**: ✅ Complete
+- **PRD**: `docs/prd_wf_1777249638884_requirement_store.md`
+- **Classification**: New Feature
+- **Test Results**: 36 tests passing
+- **Features**: JSON persistence, versioning, CRUD, soft-delete, diff, history tracking
