@@ -73,7 +73,8 @@ export class RequirementQuery {
 
     // Search in high risk items
     for (const risk of this.model.highRiskItems) {
-      if (risk.description.toLowerCase().includes(lowerKeyword)) {
+      if (risk.description.toLowerCase().includes(lowerKeyword) || 
+          risk.category.toLowerCase().includes(lowerKeyword)) {
         results.push({ section: 'highRiskItems', id: risk.id, match: risk.description });
       }
     }
