@@ -8,6 +8,7 @@ export function listCommand(program: Command): void {
     .description('List all notes')
     .option('-l, --limit <number>', 'Limit number of results', parseInt)
     .option('-o, --offset <number>', 'Skip first N results', parseInt, 0)
+    .option('--tag <tag>', 'Filter notes by tag')
     .action(async (options) => {
       try {
         // Initialize database
@@ -17,7 +18,8 @@ export function listCommand(program: Command): void {
         
         const notes = await service.listNotes({
           limit: options.limit,
-          offset: options.offset
+          offset: options.offset,
+          tag: options.tag
         });
 
         if (notes.length === 0) {

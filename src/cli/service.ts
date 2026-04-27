@@ -36,6 +36,7 @@ export interface SearchOptions {
 export interface ListOptions {
   limit?: number;
   offset?: number;
+  tag?: string;
 }
 
 export interface ExportOptions {
@@ -131,10 +132,18 @@ export class NoteService {
   }
 
   /**
-   * List all notes with pagination
+   * List all notes with optional tag filter and pagination
    */
   async listNotes(options: ListOptions = {}): Promise<NoteWithTags[]> {
-    const notes = await this.repository.findAll();
+    let notes: Note[];
+    
+    // Filter by tag if provided
+    if (options.tag && options.tag.trim().length > 0) {
+      const normalizedTag = options.tag.toLowerCase().trim();
+      notes = await this.repository.findByTag(normalizedTag);
+    } else {
+      notes = await this.repository.findAll();
+    }
     
     // Apply pagination
     const offset = options.offset || 0;
