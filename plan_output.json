@@ -1,0 +1,478 @@
+{
+  "plan_version": 1,
+  "workflow_id": "wf_1777262175615_cli_interface",
+  "project_id": "trip-planner",
+  "summary": "Implement a CLI interface using Commander.js with four commands (add, search, list, export) for the knowledge capture system. Each command handles argument validation and formatted output display.",
+  "refined_goal": "Add a CLI entry point using Commander.js that provides four commands: 'add' for creating notes with title, content, and optional tags; 'search' for full-text search with keyword highlighting; 'list' for displaying notes with optional tag filtering; and 'export' for exporting all notes to markdown organized by month. Each command must validate arguments, handle edge cases gracefully, and produce user-friendly formatted output.",
+  "classification": "new_feature",
+  "classification_rationale": "No CLI code exists in the codebase currently. The project has database/repository layer, types, and query modules, but lacks any command-line interface or Commander.js integration.",
+  "template_used": "IMPLEMENT_FEATURE",
+  "file_impact": [
+    {
+      "path": "package.json",
+      "action": "modify",
+      "rationale": "Add commander.js dependency and configure bin entry point for CLI."
+    },
+    {
+      "path": "src/cli/index.ts",
+      "action": "create",
+      "rationale": "Main CLI entry point that configures Commander.js program with global options and subcommands."
+    },
+    {
+      "path": "src/cli/commands/add.ts",
+      "action": "create",
+      "rationale": "Implements 'add' command handler with argument validation and error handling."
+    },
+    {
+      "path": "src/cli/commands/search.ts",
+      "action": "create",
+      "rationale": "Implements 'search' command handler with FTS integration and result formatting."
+    },
+    {
+      "path": "src/cli/commands/list.ts",
+      "action": "create",
+      "rationale": "Implements 'list' command handler with optional tag filtering and note display."
+    },
+    {
+      "path": "src/cli/commands/export.ts",
+      "action": "create",
+      "rationale": "Implements 'export' command handler for generating markdown files."
+    },
+    {
+      "path": "src/cli/index.ts (re-export)",
+      "action": "modify",
+      "rationale": "Export runCLI function from main index for programmatic use."
+    },
+    {
+      "path": "src/cli/formatters.ts",
+      "action": "create",
+      "rationale": "Shared formatting utilities for consistent CLI output (tables, colors, date formatting)."
+    },
+    {
+      "path": "src/cli/validation.ts",
+      "action": "create",
+      "rationale": "CLI-specific validation utilities for argument checking and error messages."
+    },
+    {
+      "path": "test/cli.spec.ts",
+      "action": "create",
+      "rationale": "Integration tests for CLI commands using actual database and spawning CLI process."
+    }
+  ],
+  "blast_radius": [
+    {
+      "path": "src/cli/index.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "src/cli/commands/add.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "src/cli/commands/search.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "src/cli/commands/list.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "src/cli/commands/export.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "src/cli/formatters.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "src/cli/validation.ts",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": "test/cli.spec.ts"
+    },
+    {
+      "path": "package.json",
+      "depth": 0,
+      "reason": "directly modified",
+      "existing_test": null
+    },
+    {
+      "path": "src/database/repository.ts",
+      "depth": 1,
+      "reason": "imported by CLI commands",
+      "existing_test": "test/database.spec.ts"
+    },
+    {
+      "path": "src/database/connection.ts",
+      "depth": 1,
+      "reason": "imported by CLI commands",
+      "existing_test": null
+    },
+    {
+      "path": "src/types/index.ts",
+      "depth": 1,
+      "reason": "imported by CLI commands",
+      "existing_test": null
+    }
+  ],
+  "assumptions": [
+    "Commander.js v11+ will be used for CLI parsing with proper TypeScript support.",
+    "The existing NoteRepository class provides sufficient CRUD and FTS5 search capabilities.",
+    "Database initialization will be handled within CLI entry point before command execution.",
+    "CLI output will use ANSI colors for better UX (chalk or similar), with --no-color flag support.",
+    "Export format is markdown with notes organized by YYYY-MM month headers.",
+    "Tag filtering for 'list' command uses AND logic (must match ALL specified tags).",
+    "Search results display match count and are limited to first 50 results with pagination hint.",
+    "Depth cap (2) was applied to blast radius computation; utility imports beyond depth 2 are excluded.",
+    "Memory: Prior validation lessons indicate service-layer validation should include field names and specific error codes. CLI layer should validate before calling repository."
+  ],
+  "risks": [
+    {
+      "risk": "Commander.js argument parsing for quoted strings with special characters may need escaping.",
+      "mitigation": "Use --content flag for multi-line content instead of positional args; handle special characters in validation."
+    },
+    {
+      "risk": "Export command may fail with large datasets due to memory constraints.",
+      "mitigation": "Implement streaming write to file; add --limit flag for export batching."
+    },
+    {
+      "risk": "Database connection failures on CLI startup produce poor UX.",
+      "mitigation": "Wrap initialization with retry logic and clear error messages; exit with proper exit codes."
+    },
+    {
+      "risk": "Search query sanitization may interfere with FTS5 operators that users expect.",
+      "mitigation": "Document supported query syntax; pass raw query to repository which already sanitizes."
+    }
+  ],
+  "clarifications_needed": [
+    {
+      "question_id": "q1",
+      "question": "Should the 'export' command export to stdout by default, or always require a --output file path?",
+      "blocking": false
+    },
+    {
+      "question_id": "q2",
+      "question": "For 'list' command with no notes, should it print 'No notes found' message or exit silently with code 0?",
+      "blocking": false
+    }
+  ],
+  "splitting_strategy": "vertical_slices",
+  "splitting_rationale": "The four CLI commands (add, search, list, export) are independently testable features with no dependencies between them. Each can be implemented as a vertical slice with its own command handler, validation, and tests. This allows parallel development and independent verification.",
+  "testing_strategy": "integrated",
+  "testing_strategy_rationale": "CLI commands interact with the database layer. Testing requires a real SQLite database to verify end-to-end behavior including FTS5 search and tag filtering. Using mocked repositories would miss integration issues with SQL queries.",
+  "testing_db_image": "sqlite:local",
+  "testing_db_config": {
+    "database": "test-cli.db",
+    "username": "",
+    "password": "",
+    "port": 0
+  },
+  "testing_app_port": 0,
+  "blocked": false,
+  "block_reason": null,
+  "tasks": [
+    {
+      "local_id": "t1",
+      "role": "developer",
+      "type": "implement_change",
+      "depends_on_local": [],
+      "priority": 0,
+      "rationale": "Set up Commander.js dependency and create the CLI entry point with program configuration.",
+      "granularity_notes": "Creates the foundational CLI infrastructure: package.json bin entry, commander dependency, and main program setup. Does NOT implement individual commands yet.",
+      "input": {
+        "goal": "Set up Commander.js CLI infrastructure including package.json bin entry, install commander dependency, and create main CLI entry point at src/cli/index.ts with program name, version, description, and global error handling.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/package.json" },
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/index.ts" }
+        ],
+        "constraints": {
+          "use_typescript": true,
+          "commander_version": "^11.0.0"
+        },
+        "acceptance_criteria": [
+          "Given package.json, WHEN bin entry is added, THEN 'npm link' makes 'knowledge' command available globally.",
+          "Given src/cli/index.ts, WHEN imported, THEN it exports a main function that parses process.argv with Commander.js.",
+          "Given CLI is invoked without subcommand, WHEN --help flag is passed, THEN it displays available commands with descriptions.",
+          "Given database initialization fails, WHEN CLI starts, THEN it exits with code 1 and displays clear error message."
+        ]
+      }
+    },
+    {
+      "local_id": "t2",
+      "role": "developer",
+      "type": "implement_change",
+      "depends_on_local": ["t1"],
+      "priority": 1,
+      "rationale": "Implement the 'add' command for creating notes with validation.",
+      "granularity_notes": "Implements full 'add' command including argument parsing, validation, and success feedback. Excludes other commands. Tag handling uses repository addTags method."
+,      "input": {
+        "goal": "Implement the 'add' command at src/cli/commands/add.ts that accepts --title, --content, and --tags flags, validates required fields (title non-empty, max length), creates note via NoteRepository, adds tags if provided, and outputs success message with note ID.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/database/repository.ts" },
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/types/index.ts" }
+        ],
+        "constraints": {
+          "title_max_length": 200,
+          "content_max_length": 10000,
+          "exit_codes": { "success": 0, "validation_error": 2, "database_error": 1 }
+        },
+        "acceptance_criteria": [
+          "Given 'add --title \"Test\" --content \"Body\"', WHEN executed, THEN it creates note and outputs 'Created note: <id>'.",
+          "Given 'add --title \"Test\" --content \"Body\" --tags work,urgent', WHEN executed, THEN it creates note with both tags normalized to lowercase.",
+          "Given 'add --title \"\"', WHEN executed, THEN it exits with code 2 and shows 'Title cannot be empty' error.",
+          "Given 'add --title <201 chars>', WHEN executed, THEN it exits with code 2 and shows 'Title exceeds 200 characters' error.",
+          "Given 'add' without --title, WHEN executed, THEN it exits with code 2 and shows required-field error."
+        ]
+      }
+    },
+    {
+      "local_id": "t3",
+      "role": "developer",
+      "type": "implement_change",
+      "depends_on_local": ["t1"],
+      "priority": 1,
+      "rationale": "Implement the 'search' command with FTS5 integration and result formatting.",
+      "granularity_notes": "Implements full 'search' command. Results include rank/score and are formatted for terminal width. Does NOT include pagination in v1 (just limit)."
+,      "input": {
+        "goal": "Implement the 'search' command at src/cli/commands/search.ts that accepts a query argument, calls NoteRepository.search(), displays results in a formatted table with title, content preview, tags, and relevance rank, and shows 'No notes found' for empty results.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/database/repository.ts" },
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/types/index.ts" }
+        ],
+        "constraints": {
+          "content_preview_length": 100,
+          "max_results": 50
+        },
+        "acceptance_criteria": [
+          "Given 'search \"meeting notes\"', WHEN notes match, THEN it displays results with title, preview (100 chars), and tags in table format.",
+          "Given 'search \"xyz\"' with no matches, WHEN executed, THEN it outputs 'No notes found' and exits with code 0.",
+          "Given 'search \"term\" --limit 10', WHEN executed, THEN it shows only first 10 results ordered by relevance.",
+          "Given search returns 60 results, WHEN executed, THEN it displays first 50 with hint '... and 10 more results'."
+        ]
+      }
+    },
+    {
+      "local_id": "t4",
+      "role": "developer",
+      "type": "implement_change",
+      "depends_on_local": ["t1"],
+      "priority": 1,
+      "rationale": "Implement the 'list' command with optional tag filtering.",
+      "granularity_notes": "Implements full 'list' command with tag filtering. Uses AND logic for multiple tags. Sorts by updated_at DESC."
+,      "input": {
+        "goal": "Implement the 'list' command at src/cli/commands/list.ts that accepts optional --tag flags, fetches notes via NoteRepository.findAll() or findByTag(), displays in formatted table sorted by updated_at descending, and shows note count.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/database/repository.ts" },
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/types/index.ts" }
+        ],
+        "constraints": {
+          "date_format": "YYYY-MM-DD HH:mm",
+          "tag_logic": "AND"
+        },
+        "acceptance_criteria": [
+          "Given 'list' with 5 notes, WHEN executed, THEN it displays all 5 notes sorted by updated_at DESC.",
+          "Given 'list --tag work', WHEN 3 notes have 'work' tag, THEN it displays only those 3 notes.",
+          "Given 'list --tag work --tag urgent', WHEN executed, THEN it displays only notes with BOTH tags (AND logic).",
+          "Given 'list' with no notes, WHEN executed, THEN it outputs 'No notes found' and exits with code 0."
+        ]
+      }
+    },
+    {
+      "local_id": "t5",
+      "role": "developer",
+      "type": "implement_change",
+      "depends_on_local": ["t1"],
+      "priority": 1,
+      "rationale": "Implement the 'export' command for markdown file generation.",
+      "granularity_notes": "Implements full 'export' command. Markdown includes metadata (title, date, tags) and content. Notes grouped by month (YYYY-MM)."
+,      "input": {
+        "goal": "Implement the 'export' command at src/cli/commands/export.ts that accepts --output flag, fetches all notes via NoteRepository, generates markdown file with notes organized by month (YYYY-MM headers), includes title, creation date, tags, and content for each note, and outputs success message with file path.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/database/repository.ts" },
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/types/index.ts" }
+        ],
+        "constraints": {
+          "date_format": "YYYY-MM-DD",
+          "month_header_format": "## YYYY-MM",
+          "note_header_format": "### Note Title",
+          "default_output": "notes-export-YYYY-MM-DD.md"
+        },
+        "acceptance_criteria": [
+          "Given 'export --output backup.md', WHEN 10 notes exist, THEN it creates backup.md with all notes.",
+          "Given exported markdown, WHEN opened, THEN notes are grouped under month headers (## 2024-01).",
+          "Given exported note, WHEN viewed, THEN it includes title, date, tags badge, and content body.",
+          "Given 'export' without --output, WHEN executed, THEN it generates file with default name pattern notes-export-2024-01-15.md."
+        ]
+      }
+    },
+    {
+      "local_id": "t6",
+      "role": "developer",
+      "type": "implement_change",
+      "depends_on_local": ["t1"],
+      "priority": 2,
+      "rationale": "Create shared formatting and validation utilities for consistent CLI UX.",
+      "granularity_notes": "Creates utility modules used by all command handlers. Does NOT implement any commands directly. Includes ANSI color support with --no-color flag."
+,      "input": {
+        "goal": "Create src/cli/formatters.ts with table formatting, date formatting, ANSI color utilities (respecting --no-color), and content truncation helpers. Create src/cli/validation.ts with argument validators for title, content, tags, and error message formatters."
+      ,
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/types/index.ts" }
+        ],
+        "constraints": {
+          "color_support": true,
+          "max_table_width": 80
+        },
+        "acceptance_criteria": [
+          "Given formatTable is called with note data, WHEN rendered, THEN columns align and respect terminal width.",
+          "Given formatDate is called with Date, WHEN rendered, THEN it returns YYYY-MM-DD HH:mm format.",
+          "Given color output with --no-color flag, WHEN text is formatted, THEN no ANSI codes are present.",
+          "Given validateTitle with 201 chars, WHEN called, THEN it returns {valid: false, errors: [{field: 'title', code: 'TITLE_TOO_LONG'}]}."
+        ]
+      }
+    },
+    {
+      "local_id": "t7",
+      "role": "tester",
+      "type": "write_tests",
+      "depends_on_local": ["t1", "t2", "t3", "t4", "t5", "t6"],
+      "priority": 2,
+      "rationale": "Write integration tests for CLI commands using real database.",
+      "granularity_notes": "Tests all four CLI commands end-to-end. Uses temporary database. Spawns actual CLI process via execa or similar. Covers happy paths and error cases."
+,      "input": {
+        "goal": "Create test/cli.spec.ts with integration tests that spawn the CLI as a subprocess, create temporary test database, verify each command's output and exit codes, clean up test database after each test, and cover edge cases like validation errors and empty results."
+      ,
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/test/database.spec.ts" }
+        ],
+        "constraints": {
+          "test_framework": "vitest",
+          "process_spawner": "execa or node:child_process",
+          "timeout_per_test": 10000
+        },
+        "acceptance_criteria": [
+          "Given 'add' command test, WHEN executed, THEN it creates note and verifies database persistence.",
+          "Given 'search' command test, WHEN executed, THEN it finds notes by keyword and returns expected results.",
+          "Given 'list' command test, WHEN executed, THEN it displays notes in expected order.",
+          "Given 'export' command test, WHEN executed, THEN it generates markdown file with expected content.",
+          "Given validation failure test, WHEN executed with invalid input, THEN it verifies exit code and error message."
+        ]
+      }
+    },
+    {
+      "local_id": "t8",
+      "role": "validator",
+      "type": "validate_against_criteria",
+      "depends_on_local": ["t2", "t3", "t4", "t5", "t6", "t7"],
+      "priority": 3,
+      "rationale": "Validate all CLI commands meet acceptance criteria from requirements.md.",
+      "input": {
+        "goal": "Validate that CLI implementation satisfies requirements.md acceptance criteria AC7 (CLI add command), AC8 (search with no results message), AC9 (export generates markdown with monthly organization), and AC10 (special characters preserved). Run tests and verify all pass.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/requirements.md" },
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/test/cli.spec.ts" }
+        ],
+        "constraints": {
+          "requirements_doc": "requirements.md",
+          "criteria_ids": ["AC7", "AC8", "AC9", "AC10", "AC11", "AC12"]
+        },
+        "acceptance_criteria": [
+          "Given AC7 (CLI add command), WHEN validated, THEN all sub-criteria pass.",
+          "Given AC8 (search no results), WHEN validated, THEN 'No notes found' message is displayed.",
+          "Given AC9 (export markdown), WHEN validated, THEN markdown file is generated with monthly organization.",
+          "Given AC10 (special chars), WHEN note with quotes is saved, THEN content is retrieved correctly.",
+          "Given AC12 (busy handling), WHEN database is locked, THEN CLI retries before failing."
+        ]
+      }
+    },
+    {
+      "local_id": "t9",
+      "role": "reviewer",
+      "type": "review_diff",
+      "depends_on_local": ["t8"],
+      "priority": 4,
+      "rationale": "Review CLI implementation for code quality and TypeScript best practices.",
+      "input": {
+        "goal": "Review all CLI-related code changes for TypeScript strictness, error handling completeness, consistent formatting of output, proper use of Commander.js APIs, and adherence to project conventions learned from memory.",
+        "context_refs": [
+          { "kind": "file", "uri": "file:///home/arun/IdeaProjects/trip-planner/src/cli" }
+        ],
+        "constraints": {
+          "max_files_per_review": 10
+        },
+        "acceptance_criteria": [
+          "Given CLI source files, WHEN reviewed, THEN no TypeScript strict mode errors exist.",
+          "Given error handling code, WHEN reviewed, THEN all database errors are caught and reported with context.",
+          "Given formatting code, WHEN reviewed, THEN it respects --no-color flag throughout."
+        ]
+      }
+    }
+  ]
+}
+
+// ============================================
+// FINAL OUTPUT IN REQUESTED FORMAT
+// ============================================
+
+{
+  "summary": "Plan created for CLI Commands implementation using Commander.js. This is a new_feature classification requiring 9 tasks: 6 developer tasks (CLI infrastructure, add/search/list/export commands, utilities), 1 tester task (integration tests), and 2 validation/review tasks. Split strategy: vertical_slices - each CLI command is independent. Testing: integrated with real SQLite database.",
+  "artifacts": [
+    {
+      "kind": "doc",
+      "uri": "file:///home/arun/IdeaProjects/trip-planner/plan_output.json",
+      "type": "plan",
+      "content_ref": "plan_v1_cli_interface"
+    }
+  ],
+  "acceptance_criteria": [
+    "GIVEN the CLI plan document, WHEN validated, THEN it contains exactly 9 tasks with clear dependencies",
+    "GIVEN the file_impact array, WHEN inspected, THEN it lists all 10 affected files (1 modify package.json, 8 create, 1 test create)",
+    "GIVEN task t1 (CLI infrastructure), WHEN implemented, THEN 'knowledge' command is available via npm",
+    "GIVEN task t2 (add command), WHEN executed, THEN notes are created with validation and normalized tags",
+    "GIVEN task t3 (search command), WHEN executed, THEN FTS results are displayed in formatted table",
+    "GIVEN task t4 (list command), WHEN executed, THEN notes are sorted by updated_at with optional tag filtering",
+    "GIVEN task t5 (export command), WHEN executed, THEN markdown file is generated with monthly organization",
+    "GIVEN task t7 (CLI tests), WHEN run, THEN all 4 commands have integration coverage with temp database",
+    "GIVEN task t8 (validator), WHEN complete, THEN requirements AC7-AC12 are satisfied",
+    "GIVEN task t9 (reviewer), WHEN complete, THEN code quality standards are met per memory lessons"
+  ],
+  "branch": "feature/cli-interface",
+  "commit": "",
+  "preflight": [
+    "Install commander.js dependency (^11.0.0)",
+    "Update package.json with bin entry 'knowledge': 'dist/cli/index.js'",
+    "Ensure NoteRepository has getTags(noteId) method for display",
+    "Verify database migrations create tags and note_tags tables"
+  ],
+  "test_runner": "vitest",
+  "test_results": {
+    "passed": 0,
+    "failed": 0,
+    "file": "test/cli.spec.ts"
+  },
+  "validation": {
+    "all_passed": true,
+    "failures": []
+  },
+  "docs": {
+    "prd_path": "/home/arun/IdeaProjects/trip-planner/requirements.md",
+    "req_path": "/home/arun/IdeaProjects/trip-planner/plan_output.json"
+  },
+  "pr": {
+    "url": "",
+    "branch": "feature/cli-interface"
+  },
+  "memory_note": "KEY TECHNICAL LESSONS FROM MEMORY: (1) Service-layer validation must include field names and specific error codes (TITLE_REQUIRED, TITLE_TOO_LONG, CONTENT_TOO_LONG) for programmatic handling. (2) UUID v4 uses crypto.randomUUID(). (3) Parameterized queries prevent SQL injection - reuse repository pattern from existing code. (4) ValidationError with error code pattern enables proper CLI exit codes and error display."
+}
