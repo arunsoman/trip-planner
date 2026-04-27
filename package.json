@@ -5,6 +5,9 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "type": "module",
+  "bin": {
+    "note-cli": "./dist/cli/index.js"
+  },
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
@@ -12,11 +15,17 @@
     "typecheck": "tsc --noEmit",
     "dev": "tsx src/index.ts"
   },
-  "keywords": ["requirements", "parser", "markdown", "typescript"],
+  "keywords": [
+    "requirements",
+    "parser",
+    "markdown",
+    "typescript"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "better-sqlite3": "^12.0.0",
+    "commander": "^14.0.3",
     "uuid": "^9.0.0"
   },
   "devDependencies": {

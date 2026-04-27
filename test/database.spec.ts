@@ -792,6 +792,104 @@ describe('Database Setup', () => {
     });
   });
 
+  // Additional edge case tests for robustness
+  describe('Edge Cases and Error Scenarios', () => {
+    it('should handle rapid sequential connections without locking', async () => {
+      const testDbPath = join(TEST_DB_DIR, `rapid-${Date.now()}.db`);
+      const connections: BetterSqlite3Database[] = [];
+      
+      // Create multiple connections sequentially (not concurrent)
+      for (let i = 0; i < 5; i++) {
+        const conn = await createConnection({
+          databasePath: testDbPath,
+          timeout: 1000,
+          retries: 3
+        });
+        connections.push(conn);
+        conn.close();
+      }
+      
+      expect(connections.length).toBe(5);
+      
+      // Cleanup
+      try {
+        unlinkSync(testDbPath);
+      } catch {}
+    });
+
+    it('should handle FTS5 query with only stop words after sanitization', async () => {
+      // Stop words should result in empty sanitized query
+      const note = await repo.create({
+        id: 'stop-word-test',
+        title: 'Stop Word Test',
+        content: 'Testing with only stop words'
+      });
+      
+      // This should not throw even with problematic input
+      const results = await repo.search('   ');
+      expect(Array.isArray(results)).toBe(true);
+    });
+
+    it('should preserve exact error code in DatabaseConnectionError', () => {
+      const errorCodes = [
+        'SQLITE_MODULE_NOT_FOUND',
+        'SQLITE_BUSY',
+        'SQLITE_FTS5_NOT_AVAILABLE',
+        'SQLITE_NOT_INITIALIZED',
+        'MIGRATION_FAILED',
+        'INSERT_FAILED',
+        'UPDATE_FAILED',
+        'DELETE_FAILED',
+        'SELECT_FAILED',
+        'SEARCH_FAILED'
+      ];
+      
+      errorCodes.forEach(code => {
+        const error = new DatabaseConnectionError('test message', code, false);
+        expect(error.code).toBe(code);
+        expect(error.name).toBe('DatabaseConnectionError');
+      });
+    });
+
+    it('should handle very long content in notes without truncation', async () => {
+      const longContent = 'A'.repeat(10000);
+      const note = await repo.create({
+        id: 'long-content-test',
+        title: 'Long Content',
+        content: longContent
+      });
+      
+      const retrieved = await repo.findById(note.id);
+      expect(retrieved!.content.length).toBe(10000);
+    });
+
+    it('should handle Unicode in FTS search after sanitization', async () => {
+      const note = await repo.create({
+        id: 'unicode-fts-test',
+        title: 'Unicode 테스트',
+        content: 'Testing 中文 and العربية'
+      });
+      
+      // Should be searchable with Unicode
+      const results = await repo.search('中文');
+      expect(results.some(r => r.id === note.id)).toBe(true);
+    });
+
+    it('should handle migration with no pending migrations gracefully', () => {
+      const result = runMigrations(db, []);
+      expect(result.applied).toBe(0);
+      expect(result.skipped).toBe(0);
+      expect(result.migrations).toEqual([]);
+    });
+
+    it('should require title to be non-null at database level', async () => {
+      // Try to insert with null title through direct SQL (bypassing repo)
+      expect(() => {
+        db.prepare('INSERT INTO notes (id, title) VALUES (?, ?)').run('null-title-test', null);
+      }).toThrow();
+    });
+  });
+
   // Additional integration tests
   describe('Database Initialization Integration', () => {
     it('should complete full database initialization', async () => {
