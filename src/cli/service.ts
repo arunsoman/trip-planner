@@ -215,21 +215,61 @@ export class NoteService {
     lines.push('---');
     lines.push('');
 
+    if (notes.length === 0) {
+      return lines.join('\n');
+    }
+
+    // Group notes by month using UTC to avoid timezone boundary issues
+    const monthGroups = new Map<string, NoteWithTags[]>();
+    
     for (const note of notes) {
-      lines.push(`## ${note.title}`);
-      lines.push('');
+      const date = note.createdAt;
+      const year = date.getUTCFullYear();
+      const month = date.getUTCMonth();
+      const key = `${year}-${String(month + 1).padStart(2, '0')}`; // YYYY-MM for sorting
       
-      if (note.tags.length > 0) {
-        lines.push(`**Tags:** ${note.tags.map(t => `#${t}`).join(', ')}`);
+      if (!monthGroups.has(key)) {
+        monthGroups.set(key, []);
+      }
+      monthGroups.get(key)!.push(note);
+    }
+
+    // Sort month keys descending (newest first)
+    const sortedMonths = Array.from(monthGroups.keys()).sort().reverse();
+
+    for (const monthKey of sortedMonths) {
+      const monthNotes = monthGroups.get(monthKey)!;
+      
+      // Sort notes within month by createdAt descending (newest first)
+      monthNotes.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      
+      // Format month header (e.g., "## January 2024")
+      const [year, monthNum] = monthKey.split('-');
+      const monthNames = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+      ];
+      const monthName = monthNames[parseInt(monthNum!) - 1]!;
+      lines.push(`## ${monthName} ${year}`);
+      lines.push('');
+
+      // Output notes under this month
+      for (const note of monthNotes) {
+        lines.push(`### ${note.title}`);
+        lines.push('');
+        
+        if (note.tags.length > 0) {
+          lines.push(`**Tags:** ${note.tags.map(t => `#${t}`).join(', ')}`);
+          lines.push('');
+        }
+        
+        lines.push(note.content);
+        lines.push('');
+        lines.push(`*Created: ${note.createdAt.toISOString()} | Updated: ${note.updatedAt.toISOString()}*`);
+        lines.push('');
+        lines.push('---');
         lines.push('');
       }
-      
-      lines.push(note.content);
-      lines.push('');
-      lines.push(`*Created: ${note.createdAt.toISOString()} | Updated: ${note.updatedAt.toISOString()}*`);
-      lines.push('');
-      lines.push('---');
-      lines.push('');
     }
 
     return lines.join('\n');

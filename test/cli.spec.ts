@@ -499,7 +499,8 @@ describe('CLI - NoteService', () => {
       const result = await service.exportNotes({ format: 'markdown' });
 
       expect(result.content).toContain('# Notes Export');
-      expect(result.content).toContain('## Note 1');
+      expect(result.content).toContain('## January 2024');
+      expect(result.content).toContain('### Note 1');
       expect(result.content).toContain('**Tags:** #work, #urgent');
       expect(result.content).toContain('Content 1');
       expect(result.content).toContain('*Total notes: 1*');
@@ -536,6 +537,16 @@ describe('CLI - NoteService', () => {
       expect(parsed.notes).toEqual([]);
     });
 
+    it('should handle empty notes in Markdown export', async () => {
+      vi.mocked(mockRepo.findAll!).mockResolvedValue([]);
+
+      const result = await service.exportNotes({ format: 'markdown' });
+
+      expect(result.content).toContain('# Notes Export');
+      expect(result.content).toContain('*Total notes: 0*');
+      expect(result.content).not.toContain('##'); // No month headers when empty
+    });
+
     it('should handle notes without tags in Markdown export', async () => {
       const mockNotes: NoteWithTags[] = [
         {
@@ -553,7 +564,8 @@ describe('CLI - NoteService', () => {
 
       const result = await service.exportNotes({ format: 'markdown' });
 
-      expect(result.content).toContain('## Note 1');
+      expect(result.content).toContain('## January 2024');
+      expect(result.content).toContain('### Note 1');
       expect(result.content).toContain('Content 1');
       expect(result.content).not.toContain('**Tags:**');
     });
@@ -611,6 +623,76 @@ describe('CLI - NoteService', () => {
       const parsed = JSON.parse(result.content);
       expect(parsed.count).toBe(2);
       expect(parsed.notes).toHaveLength(2);
+    });
+
+    it('should group notes by month in markdown export', async () => {
+      const mockNotes: NoteWithTags[] = [
+        {
+          id: 'note-1',
+          title: 'January Note',
+          content: 'Content from January',
+          tags: ['work'],
+          createdAt: new Date('2024-01-15T10:00:00Z'),
+          updatedAt: new Date('2024-01-15T10:00:00Z')
+        },
+        {
+          id: 'note-2',
+          title: 'February Note',
+          content: 'Content from February',
+          tags: [],
+          createdAt: new Date('2024-02-10T08:00:00Z'),
+          updatedAt: new Date('2024-02-10T08:00:00Z')
+        }
+      ];
+
+      vi.mocked(mockRepo.findAll!).mockResolvedValue(mockNotes.map(({ tags, ...note }) => note));
+      vi.mocked(mockRepo.getTags!).mockResolvedValueOnce(['work']).mockResolvedValueOnce([]);
+
+      const result = await service.exportNotes({ format: 'markdown' });
+
+      // Verify month headers exist
+      expect(result.content).toContain('## February 2024');
+      expect(result.content).toContain('## January 2024');
+
+      // February should appear before January (newest first)
+      const febIndex = result.content.indexOf('## February 2024');
+      const janIndex = result.content.indexOf('## January 2024');
+      expect(febIndex).toBeLessThan(janIndex);
+
+      // Notes should be under their respective months
+      expect(result.content).toContain('### February Note');
+      expect(result.content).toContain('### January Note');
+    });
+
+    it('should sort notes by creation date descending within each month', async () => {
+      const mockNotes: NoteWithTags[] = [
+        {
+          id: 'note-1',
+          title: 'Older January Note',
+          content: 'Created on Jan 10',
+          tags: [],
+          createdAt: new Date('2024-01-10T10:00:00Z'),
+          updatedAt: new Date('2024-01-10T10:00:00Z')
+        },
+        {
+          id: 'note-2',
+          title: 'Newer January Note',
+          content: 'Created on Jan 20',
+          tags: [],
+          createdAt: new Date('2024-01-20T10:00:00Z'),
+          updatedAt: new Date('2024-01-20T10:00:00Z')
+        }
+      ];
+
+      vi.mocked(mockRepo.findAll!).mockResolvedValue(mockNotes.map(({ tags, ...note }) => note));
+      vi.mocked(mockRepo.getTags!).mockResolvedValue([]);
+
+      const result = await service.exportNotes({ format: 'markdown' });
+
+      // Newer note should appear before older note within the month
+      const newerIndex = result.content.indexOf('### Newer January Note');
+      const olderIndex = result.content.indexOf('### Older January Note');
+      expect(newerIndex).toBeLessThan(olderIndex);
     });
   });
 });
