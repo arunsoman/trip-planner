@@ -1,0 +1,153 @@
+{
+  "summary": "Enhance Note Operations: Add tag filtering to list functionality, ensure service-layer tag normalization, and validate SQL injection prevention in tag-based queries. The core infrastructure (FTS5, validation, parameterized queries) exists; this adds the missing tag filter integration.",
+  "artifacts": [],
+  "acceptance_criteria": [
+    "Given a note with tags ['work', 'urgent'] exists, when service.listNotes({ filter: { tag: 'work' } }) is called, then only notes with that tag are returned",
+    "Given tags ['WORK', '  URGENT  '] provided during note creation, when the note is stored, then tags are normalized to lowercase and trimmed",
+    "Given a malicious tag filter input \"'; DROP TABLE notes; --\", when service.listNotes() is called with tag filter, then the query is parameterized and table remains intact",
+    "Given list command executed with --tag work option, then only notes with 'work' tag are displayed in CLI output",
+    "Given pagination with tag filter, when limit=5 and offset=10 are specified, then correct slice of filtered results is returned",
+    "Given duplicate tags ['work', 'work', 'WORK'] during creation, when note is stored, then only unique normalized tags are persisted"
+  ],
+  "branch": "feature/note-operations-tag-filter",
+  "commit": "",
+  "preflight": [
+    "Verify existing tests pass: npm test",
+    "Verify TypeScript compiles: npm run typecheck"
+  ],
+  "test_runner": "vitest",
+  "test_results": {
+    "passed": 0,
+    "failed": 0,
+    "file": "test/cli.spec.ts, test/database.spec.ts"
+  },
+  "validation": {
+    "all_passed": false,
+    "failures": []
+  },
+  "docs": {
+    "prd_path": "",
+    "req_path": ""
+  },
+  "pr": {
+    "url": "",
+    "branch": "feature/note-operations-tag-filter"
+  },
+  "memory_note": "Service-layer tag normalization must happen BEFORE repository call. Tag filter in listNotes must use repository.findByTag() and apply same pagination logic. CLI list command needs --tag option added to commander.",
+  "plan_details": {
+    "classification": "feature_improvement",
+    "classification_rationale": "The core note operations exist but the tag filter capability on list is missing from service layer and CLI. Repository.findByTag() exists but is not integrated.",
+    "file_impact": [
+      {
+        "path": "src/cli/service.ts",
+        "action": "modify",
+        "rationale": "Add tag filter support to ListOptions interface and listNotes() method; add normalizeTags() helper for service-layer tag normalization"
+      },
+      {
+        "path": "src/cli/commands/list.ts",
+        "action": "modify",
+        "rationale": "Add --tag option to commander and pass to service.listNotes()"
+      },
+      {
+        "path": "test/cli.spec.ts",
+        "action": "modify",
+        "rationale": "Add tests for tag filtering, service-layer tag normalization, and SQL injection prevention in tag queries"
+      },
+      {
+        "path": "src/database/repository.ts",
+        "action": "none",
+        "rationale": "findByTag() already exists with parameterized query - no changes needed"
+      }
+    ],
+    "blast_radius": [
+      {
+        "path": "src/cli/service.ts",
+        "depth": 0,
+        "reason": "directly modified - listNotes() signature changes",
+        "existing_test": "test/cli.spec.ts"
+      },
+      {
+        "path": "src/cli/commands/list.ts",
+        "depth": 0,
+        "reason": "directly modified - new CLI option",
+        "existing_test": null
+      },
+      {
+        "path": "src/database/repository.ts",
+        "depth": 1,
+        "reason": "used by service.listNotes() when filter.tag is specified",
+        "existing_test": "test/database.spec.ts"
+      }
+    ],
+    "assumptions": [
+      "Repository.findByTag() uses parameterized queries (verified in codebase)",
+      "Tags are stored normalized in database (lowercase, trimmed)",
+      "listNotes() existing pagination logic should be preserved for filtered results"
+    ],
+    "risks": [
+      {
+        "risk": "Tag filter applied after pagination in service layer could return wrong slice",
+        "mitigation": "Use repository.findByTag() for tag filtering, then apply in-memory pagination on results"
+      },
+      {
+        "risk": "Service and repository both normalizing tags could cause double-processing",
+        "mitigation": "Service normalizes before calling addTags(); repository normalization is idempotent backup"
+      }
+    ],
+    "clarifications_needed": [],
+    "splitting_strategy": "single_feature",
+    "splitting_rationale": "This is a small, focused enhancement to add tag filtering - single implement task covers it",
+    "testing_strategy": "integrated",
+    "testing_strategy_rationale": "Uses real SQLite in-memory database for service and repository integration testing - no external dependencies",
+    "tasks": [
+      {
+        "local_id": "t1",
+        "role": "developer",
+        "type": "implement_change",
+        "depends_on_local": [],
+        "priority": 0,
+        "rationale": "Add tag filter to service.listNotes() and service-layer tag normalization",
+        "input": {
+          "goal": "Add tag filter support to NoteService.listNotes() and normalizeTags() helper. Modify ListOptions interface to include optional filter.tag property.",
+          "acceptance_criteria": [
+            "listNotes({ tag: 'work' }) calls repository.findByTag() and returns filtered notes with tags",
+            "normalizeTags(['WORK', '  work  ']) returns ['work'] (lowercase, trimmed, deduplicated)",
+            "createNote normalizes tags via normalizeTags() before calling repository.addTags()"
+          ]
+        }
+      },
+      {
+        "local_id": "t2",
+        "role": "developer",
+        "type": "implement_change",
+        "depends_on_local": ["t1"],
+        "priority": 0,
+        "rationale": "Expose tag filter in CLI list command",
+        "input": {
+          "goal": "Add --tag option to list command that passes filter to service.listNotes()",
+          "acceptance_criteria": [
+            "note-cli list --tag work filters by 'work' tag",
+            "Tag value is trimmed before passing to service",
+            "Error message shown if tag contains invalid characters"
+          ]
+        }
+      },
+      {
+        "local_id": "t3",
+        "role": "tester",
+        "type": "write_tests",
+        "depends_on_local": ["t1", "t2"],
+        "priority": 0,
+        "rationale": "Cover tag filtering, normalization, and SQL injection prevention",
+        "input": {
+          "goal": "Add tests for tag filter functionality, service-layer tag normalization, and SQL injection prevention",
+          "acceptance_criteria": [
+            "listNotes filters by tag correctly",
+            "Tags normalized at service layer (lowercase, trim, dedupe)",
+            "Malicious tag input in list filter does not cause SQL injection"
+          ]
+        }
+      }
+    ]
+  }
+}
