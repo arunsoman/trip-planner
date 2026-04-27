@@ -15,8 +15,14 @@
   "keywords": ["requirements", "parser", "markdown", "typescript"],
   "author": "",
   "license": "ISC",
+  "dependencies": {
+    "better-sqlite3": "^12.0.0",
+    "uuid": "^9.0.0"
+  },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^25.6.0",
+    "@types/uuid": "^9.0.0",
     "tsx": "^4.21.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.5"
