@@ -30,9 +30,14 @@ export const MIGRATIONS: Migration[] = [
         prefix='2 3 4'
       );
       
+      -- Drop any existing triggers (for idempotency during updates)
+      DROP TRIGGER IF EXISTS notes_fts_insert;
+      DROP TRIGGER IF EXISTS notes_fts_update;
+      DROP TRIGGER IF EXISTS notes_fts_delete;
+      
       -- Create triggers to keep FTS index in sync with notes table
       -- Trigger for INSERT: add new note to FTS
-      CREATE TRIGGER IF NOT EXISTS notes_fts_insert 
+      CREATE TRIGGER notes_fts_insert 
       AFTER INSERT ON notes
       BEGIN
         INSERT INTO notes_fts(rowid, title, content) 
@@ -40,16 +45,16 @@ export const MIGRATIONS: Migration[] = [
       END;
       
       -- Trigger for UPDATE: update FTS when note changes
-      CREATE TRIGGER IF NOT EXISTS notes_fts_update
+      -- Note: With content_rowid, we must DELETE then INSERT - no UPDATE allowed
+      CREATE TRIGGER notes_fts_update
       AFTER UPDATE ON notes
       BEGIN
-        UPDATE notes_fts 
-        SET title = new.title, content = new.content 
-        WHERE rowid = old.rowid;
+        DELETE FROM notes_fts WHERE rowid = old.rowid;
+        INSERT INTO notes_fts(rowid, title, content) VALUES (new.rowid, new.title, new.content);
       END;
       
       -- Trigger for DELETE: remove from FTS when note is deleted
-      CREATE TRIGGER IF NOT EXISTS notes_fts_delete
+      CREATE TRIGGER notes_fts_delete
       AFTER DELETE ON notes
       BEGIN
         DELETE FROM notes_fts WHERE rowid = old.rowid;
@@ -88,6 +93,32 @@ export const MIGRATIONS: Migration[] = [
     down: `
       DROP TABLE IF EXISTS note_tags;
       DROP TABLE IF EXISTS tags;
+    `
+  },
+  {
+    version: 4,
+    name: 'fix_fts_update_trigger',
+    up: `
+      -- Fix FTS update trigger - must handle content_rowid properly
+      -- Drop old trigger if exists
+      DROP TRIGGER IF EXISTS notes_fts_update;
+      
+      -- FTS5 with content_rowid requires us to maintain the full-text index explicitly
+      -- After DELETE/INSERT pattern, we need to ensure the index is rebuilt
+      CREATE TRIGGER notes_fts_update
+      AFTER UPDATE ON notes
+      BEGIN
+        -- Remove old entry
+        DELETE FROM notes_fts WHERE rowid = old.rowid;
+        -- Add new entry
+        INSERT INTO notes_fts(rowid, title, content) VALUES (new.rowid, new.title, new.content);
+      END;
+      
+      -- Rebuild FTS index to ensure consistency
+      INSERT INTO notes_fts(notes_fts) VALUES('rebuild');
+    `,
+    down: `
+      DROP TRIGGER IF EXISTS notes_fts_update;
     `
   }
 ];

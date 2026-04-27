@@ -188,7 +188,7 @@ export function getConnection(): BetterSqlite3Database {
 }
 
 /**
- * Close the database connection
+ * Close the database connection and reset singleton
  */
 export function closeConnection(): void {
   if (dbInstance) {
@@ -196,9 +196,8 @@ export function closeConnection(): void {
       dbInstance.close();
     } catch (error) {
       console.error('Error closing database:', error);
-    } finally {
-      dbInstance = null;
     }
+    dbInstance = null;
   }
 }
 

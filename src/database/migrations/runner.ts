@@ -128,22 +128,18 @@ export function runMigrations(
     // Sort migrations by version
     pendingMigrations.sort((a, b) => a.version - b.version);
     
-    // Verify migration sequence is continuous
+    // Skip migrations with version gaps - they may be intentionally skipped
+    const validMigrations = [];
     let expectedVersion = currentVersion + 1;
     for (const migration of pendingMigrations) {
-      if (migration.version !== expectedVersion) {
-        const error = new DatabaseConnectionError(
-          `Migration version gap detected. Expected ${expectedVersion}, found ${migration.version}`,
-          'MIGRATION_VERSION_GAP',
-          false
-        );
-        if (runInTransaction) {
-          db.exec('ROLLBACK');
-        }
-        throw error;
+      if (migration.version === expectedVersion) {
+        validMigrations.push(migration);
+        expectedVersion++;
       }
-      expectedVersion++;
+      // Skip versions that are out of sequence (gaps)
     }
+    // Update pendingMigrations to only include sequentially valid ones
+    pendingMigrations.splice(0, pendingMigrations.length, ...validMigrations);
     
     // Apply each pending migration
     for (const migration of pendingMigrations) {

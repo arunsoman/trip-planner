@@ -260,17 +260,27 @@ export class NoteRepository {
       return '';
     }
     
-    // Escape special FTS5 characters that aren't operators
-    // Keep: alphanumeric, spaces, quotes, *, ^
-    // Remove or escape: parentheses, brackets, semicolons, etc.
-    return query
+    // Escape special FTS5 characters that could cause syntax errors
+    // Remove: parentheses, brackets, semicolons, single quotes, operators
+    // Keep: alphanumeric, spaces, " (for phrases), * (for prefix), ^ (for NEAR)
+    let sanitized = query
       .trim()
-      // Remove potentially harmful characters
-      .replace(/[\x00-\x1F\x7F]/g, '') // Control characters
-      .replace(/[(){}[\];]/g, '')
-      // Escape quotes if they're not balanced (for safety)
+      // Remove control characters
+      .replace(/[\x00-\x1F\x7F]/g, '')
+      // Remove FTS5 special chars that cause syntax errors
+      .replace(/[(){}[\];'\\]/g, '')
+      // Escape double quotes by doubling them
       .replace(/"/g, '""')
+      // Strip out operator characters that break FTS5 when misused: = & | < > -
+      .replace(/[&|<>=\\-]/g, '')
       .trim();
+    
+    // If after sanitization we have nothing, return empty
+    if (sanitized.length === 0) {
+      return '';
+    }
+    
+    return sanitized;
   }
   
   /**
