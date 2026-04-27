@@ -312,7 +312,7 @@ export class RequirementsParser {
   private determineConstraintCategory(description: string): Constraint['category'] {
     const lower = description.toLowerCase();
     if (lower.includes('api') || lower.includes('external')) return 'technical';
-    if (lower.includes('sanitiz') || lower.includes('injection') || lower.includes('path')) return 'security';
+    if (lower.includes('sanitiz') || lower.includes('injection') || lower.includes('path') || lower.includes('sql')) return 'security';
     return 'business';
   }
 
