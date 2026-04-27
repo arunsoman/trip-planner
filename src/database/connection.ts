@@ -22,7 +22,11 @@ export class DatabaseConnectionError extends Error {
     public readonly recoverable: boolean = false,
     public readonly retryCount?: number
   ) {
-    super(message);
+    super(
+      code === 'SQLITE_MODULE_NOT_FOUND' && !message.includes('npm install')
+        ? `${message}. Run: npm install better-sqlite3`
+        : message
+    );
     this.name = 'DatabaseConnectionError';
   }
 }
